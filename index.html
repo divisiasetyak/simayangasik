@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SI MAYANG ASIK - Manajemen Aset</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js" crossorigin></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- Babel compiler untuk JSX langsung di browser -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.3/babel.min.js" crossorigin></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Desain Scrollbar Premium */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f8fafc;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    @media print {
+      aside, header, .no-print {
+        display: none !important;
+      }
+      main {
+        width: 100% !important;
+        padding: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-blue-600 selection:text-white">
+
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // =========================================================================
+    // KONFIGURASI API UTAMA (MENGGUNAKAN URL APPS SCRIPT ANDA)
+    // =========================================================================
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyN-GfaMa5OCa73-fIMpavjREFFD9SAYC7ml3UIochASJo5oUJ6IX_Lgva-gkeGiEA1/exec";
+
+    const isGoogleScript = typeof google !== 'undefined' && google.script && google.script.run;
+
+    // --- UTILS: JEMBATAN REQUEST API KE BACKEND ---
+    const callBackendAPI = async (action, payload = {}) => {
+      if (isGoogleScript) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler((res) => resolve(res))
+            .withFailureHandler((err) => reject(err))[action](payload);
+        });
+      }
+
+      if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.includes("TEMPEL_URL_DEPLOYMENT")) {
+        return getMockResponse(action, payload);
+      }
+
+      try {
+        const response = await fetch(GAS_WEB_APP_URL, {
+          method: "POST",
+          mode: "cors",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8",
+          },
+          body: JSON.stringify({ action, ...payload })
+        });
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        return await response.json();
+      } catch (err) {
+        console.error("Kesalahan API Fetch:", err);
+        throw err;
+      }
+    };
+
+    // --- FALLBACK MOCK DATA ---
+    const mockAssets = [
+      { ID_Aset: 'A0001', Kode_Aset: 'INV-CMH-001', Kategori_Aset: 'Elektronik', Nama_Aset: 'Laptop Asus VivoBook', Merek: 'Asus', Tipe: 'X515', Spesifikasi: 'Core i5, 8GB RAM, 512GB SSD', Tanggal_Pengadaan: '2023-01-15', Nilai_Aset: 8500000, Pemilik: 'Kantor Cabang Cimahi', Posisi: 'Ruang Admin', Penanggung_Jawab: 'Budi Santoso', Catatan: 'Kondisi mulus', Status: 'Aktif', Foto_URL: '' },
+      { ID_Aset: 'A0002', Kode_Aset: 'INV-BDG2-001', Kategori_Aset: 'Kendaraan', Nama_Aset: 'Motor Honda Beat', Merek: 'Honda', Tipe: 'Beat CBS', Spesifikasi: '110cc, Tahun 2022', Tanggal_Pengadaan: '2022-05-10', Nilai_Aset: 17000000, Pemilik: 'Kantor Cabang Bandung 2', Posisi: 'Parkiran', Penanggung_Jawab: 'Ahmad', Catatan: 'Pajak aktif', Status: 'Aktif', Foto_URL: '' },
+      { ID_Aset: 'A0003', Kode_Aset: 'INV-TSK-001', Kategori_Aset: 'Mebel', Nama_Aset: 'Meja Kerja Jati', Merek: 'Custom', Tipe: 'Meja Rapat', Spesifikasi: 'Kayu Jati, 200x100cm', Tanggal_Pengadaan: '2021-11-20', Nilai_Aset: 3500000, Pemilik: 'Kantor Cabang Tasikmalaya', Posisi: 'Ruang Rapat Utama', Penanggung_Jawab: 'Siti Aminah', Catatan: 'Sangat kokoh', Status: 'Aktif', Foto_URL: '' },
+      { ID_Aset: 'A0004', Kode_Aset: 'INV-CMH-002', Kategori_Aset: 'Peralatan Kantor', Nama_Aset: 'Mesin Absensi Sidik Jari', Merek: 'Fingertec', Tipe: 'TA100', Spesifikasi: 'Koneksi LAN & USB', Tanggal_Pengadaan: '2020-03-05', Nilai_Aset: 1900000, Pemilik: 'Kantor Cabang Cimahi', Posisi: 'Pintu Depan', Penanggung_Jawab: 'Budi Santoso', Catatan: 'Rusak berat', Status: 'Musnah', Foto_URL: '' }
+    ];
+
+    const mockMaintenances = [
+      { ID_Pemeliharaan: 'P00001', Tanggal_Pemeliharaan: '2024-02-10', Kode_Aset: 'INV-BDG2-001', Kategori_Aset: 'Kendaraan', Nama_Aset: 'Motor Honda Beat', Merek: 'Honda', Tipe: 'Beat CBS', Pemilik: 'Kantor Cabang Bandung 2', Biaya: 180000, Keterangan: 'Ganti oli mesin & busi baru' },
+      { ID_Pemeliharaan: 'P00002', Tanggal_Pemeliharaan: '2024-04-15', Kode_Aset: 'INV-CMH-001', Kategori_Aset: 'Elektronik', Nama_Aset: 'Laptop Asus VivoBook', Merek: 'Asus', Tipe: 'X515', Pemilik: 'Kantor Cabang Cimahi', Biaya: 500000, Keterangan: 'Upgrade kapasitas RAM menjadi 16GB' }
+    ];
+
+    const getMockResponse = (action, payload) => {
+      if (action === "login") {
+        if (payload.username === "admin" && payload.password === "password") {
+          return { success: true, user: { username: 'admin', role: 'Admin', name: 'Admin Demo' } };
+        }
+        return { success: false, message: "Kredensial demo salah. Gunakan admin/password." };
+      }
+      if (action === "getDashboard") {
+        return { success: true, data: { assets: mockAssets, maintenance: mockMaintenances, settings: [{ Parameter: "Nama_Perusahaan", Nilai: "Yayasan Al-Kahfi (Demo Mode)" }] } };
+      }
+      return { success: true, message: "Aksi demo berhasil." };
+    };
+
+    const branches = [
+      'Kantor Cabang Cimahi', 
+      'Kantor Cabang Bandung 2', 
+      'Kantor Cabang Bandung 3', 
+      'Kantor Cabang Tasikmalaya'
+    ];
+
+    const defaultCategories = ['Elektronik', 'Kendaraan', 'Mebel', 'Gedung', 'Peralatan Kantor'];
+
+    const formatRupiah = (number) => {
+      return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number || 0);
+    };
+
+    const Toast = ({ message, type, onClose }) => {
+      if (!message) return null;
+      return (
+        <div className={`fixed top-4 right-4 z-[9999] p-4 rounded-xl shadow-xl border flex items-center gap-3 transition-all transform duration-300 ${type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-500' : 'bg-rose-50 text-rose-800 border-rose-500'}`}>
+          <div className={`w-2 h-2 rounded-full ${type === 'success' ? 'bg-emerald-500' : 'bg-rose-500'}`}></div>
+          <span className="font-semibold text-xs">{message}</span>
+          <button onClick={onClose} className="ml-4 text-slate-400 hover:text-slate-600 font-bold">×</button>
+        </div>
+      );
+    };
+
+    function App() {
+      const [currentUser, setCurrentUser] = useState(null);
+      const [currentView, setCurrentView] = useState('login');
+      const [sidebarOpen, setSidebarOpen] = useState(false);
+      const [toast, setToast] = useState({ message: '', type: '' });
+      const [loading, setLoading] = useState(false);
+
+      const [assets, setAssets] = useState([]);
+      const [maintenances, setMaintenances] = useState([]);
+      const [categories, setCategories] = useState(defaultCategories);
+      const [companySettings, setCompanySettings] = useState({ name: 'Yayasan Al-Kahfi Cimahi-Bandung-Tasik', logo: '' });
+
+      const showToast = (message, type = 'success') => {
+        setToast({ message, type });
+        setTimeout(() => setToast({ message: '', type: '' }), 4000);
+      };
+
+      const loadAllData = async () => {
+        setLoading(true);
+        try {
+          const response = await callBackendAPI("getDashboard");
+          if (response.success) {
+            const data = response.data;
+            setAssets(data.assets || []);
+            setMaintenances(data.maintenance || []);
+            
+            const namaParam = (data.settings || []).find(s => s.Parameter === "Nama_Perusahaan");
+            const logoParam = (data.settings || []).find(s => s.Parameter === "Logo_Perusahaan");
+            setCompanySettings({
+              name: namaParam ? namaParam.Nilai : 'Yayasan Al-Kahfi Cimahi-Bandung-Tasik',
+              logo: logoParam ? logoParam.Nilai : ''
+            });
+          } else {
+            showToast("Gagal memproses analitik: " + response.message, "error");
+          }
+        } catch (err) {
+          showToast('Koneksi database gagal dimuat: ' + err.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      useEffect(() => {
+        if (currentUser) {
+          loadAllData();
+        }
+      }, [currentUser]);
+
+      const handleLoginSubmit = async (username, password) => {
+        setLoading(true);
+        try {
+          const response = await callBackendAPI("login", { username, password });
+          if (response.success) {
+            setCurrentUser(response.user);
+            setCurrentView(response.user.role === 'Admin' ? 'dashboard' : 'master_aset');
+            showToast(`Selamat datang kembali, ${response.user.name}!`);
+          } else {
+            showToast(response.message, 'error');
+          }
+        } catch (err) {
+          showToast('Gagal menghubungi server: ' + err.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleRegisterSubmit = async (username, password, name) => {
+        setLoading(true);
+        try {
+          const response = await callBackendAPI("register", { userData: { username, password, name } });
+          if (response.success) {
+            showToast(response.message, 'success');
+          } else {
+            showToast(response.message, 'error');
+          }
+        } catch (err) {
+          showToast('Gagal mendaftarkan: ' + err.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const LoginView = () => {
+        const [username, setUsername] = useState('');
+        const [password, setPassword] = useState('');
+        const [fullName, setFullName] = useState('');
+        const [isRegister, setIsRegister] = useState(false);
+
+        const onFormSubmit = (e) => {
+          e.preventDefault();
+          if (isRegister) {
+            handleRegisterSubmit(username, password, fullName);
+            setIsRegister(false);
+          } else {
+            handleLoginSubmit(username, password);
+          }
+        };
+
+        return (
+          <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 relative overflow-hidden">
+            <div className="absolute top-0 left-0 w-80 h-80 bg-blue-600/10 rounded-full blur-3xl"></div>
+            <div className="absolute bottom-0 right-0 w-80 h-80 bg-emerald-600/10 rounded-full blur-3xl"></div>
+
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden relative z-10 border border-slate-200">
+              <div className="bg-slate-950 p-6 text-center text-white border-b border-slate-800">
+                <h1 className="text-2xl font-black tracking-wider text-blue-500">SI MAYANG ASIK</h1>
+                <p className="text-[10px] text-slate-400 mt-1 uppercase tracking-widest font-bold">Manajemen Aset Yayasan Al-Kahfi</p>
+                <p className="text-[9px] text-slate-500 mt-0.5">Cimahi - Bandung - Tasikmalaya</p>
+              </div>
+
+              <form onSubmit={onFormSubmit} className="p-6 space-y-4">
+                <h2 className="text-lg font-bold text-slate-800 text-center">
+                  {isRegister ? 'Minta Pembuatan Akun Baru' : 'Log-in ke Sistem'}
+                </h2>
+
+                {isRegister && (
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Nama Lengkap</label>
+                    <input type="text" required value={fullName} onChange={e => setFullName(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500" placeholder="Muhammad Rafli" />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Username</label>
+                  <input type="text" required value={username} onChange={e => setUsername(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500" placeholder="Ketik username" />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Password</label>
+                  <input type="password" required value={password} onChange={e => setPassword(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500" placeholder="••••••••" />
+                </div>
+
+                <button type="submit" disabled={loading}
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg text-xs transition duration-150 flex items-center justify-center gap-2">
+                  {loading ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  ) : (
+                    isRegister ? 'Ajukan Akun' : 'Masuk Sistem'
+                  )}
+                </button>
+
+                <div className="text-center text-xs text-slate-500 pt-2 border-t border-slate-100 mt-2">
+                  {isRegister ? 'Sudah memiliki akun?' : 'Belum memiliki akses?'} &nbsp;
+                  <button type="button" onClick={() => setIsRegister(!isRegister)} className="text-blue-600 font-bold hover:underline">
+                    {isRegister ? 'Masuk sekarang' : 'Daftar Baru'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      };
+
+      const DashboardView = () => {
+        const activeAssets = useMemo(() => assets.filter(a => a.Status !== 'Musnah'), [assets]);
+        const totalAsetMakro = activeAssets.length;
+        const valuasiAsetMakro = useMemo(() => activeAssets.reduce((sum, a) => sum + Number(a.Nilai_Aset || 0), 0), [activeAssets]);
+        const biayaMaintMakro = useMemo(() => maintenances.reduce((sum, m) => sum + Number(m.Biaya || 0), 0), [maintenances]);
+        const totalAsetMusnah = useMemo(() => assets.filter(a => a.Status === 'Musnah').length, [assets]);
+
+        const branchStats = useMemo(() => {
+          return branches.map(branch => {
+            const branchAssets = activeAssets.filter(a => a.Pemilik === branch);
+            const branchMaint = maintenances.filter(m => m.Pemilik === branch);
+            const val = branchAssets.reduce((sum, a) => sum + Number(a.Nilai_Aset || 0), 0);
+            const cost = branchMaint.reduce((sum, m) => sum + Number(m.Biaya || 0), 0);
+            return {
+              name: branch,
+              total: branchAssets.length,
+              valuasi: val,
+              biaya: cost
+            };
+          });
+        }, [activeAssets, maintenances]);
+
+        const posisiGroup = useMemo(() => {
+          const map = {};
+          activeAssets.forEach(a => {
+            if (a.Posisi) map[a.Posisi] = (map[a.Posisi] || 0) + 1;
+          });
+          return Object.entries(map).map(([key, val]) => ({ name: key, count: val }));
+        }, [activeAssets]);
+
+        return (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center no-print">
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">Visualisasi & Statistik Aset</h2>
+                <p className="text-xs text-slate-500">Rekapitulasi sebaran dan nilai valuasi aset Yayasan Al-Kahfi.</p>
+              </div>
+              <button onClick={loadAllData} className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[10px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-1.5 shadow-sm">
+                <i className="lucide-refresh-cw w-3.5 h-3.5"></i> SINKRONKAN DATA
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-4">
+                <div className="p-2.5 bg-blue-50 text-blue-600 rounded-lg"><i className="lucide-box w-5 h-5"></i></div>
+                <div>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Total Aset Makro</p>
+                  <p className="text-lg font-bold text-slate-800">{totalAsetMakro}</p>
+                </div>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-4">
+                <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-lg"><i className="lucide-trending-up w-5 h-5"></i></div>
+                <div>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Valuasi Aset Makro</p>
+                  <p className="text-sm font-bold text-slate-800">{formatRupiah(valuasiAsetMakro)}</p>
+                </div>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-4">
+                <div className="p-2.5 bg-orange-50 text-orange-600 rounded-lg"><i className="lucide-wrench w-5 h-5"></i></div>
+                <div>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Biaya Pemeliharaan</p>
+                  <p className="text-sm font-bold text-slate-800">{formatRupiah(biayaMaintMakro)}</p>
+                </div>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-4">
+                <div className="p-2.5 bg-rose-50 text-rose-600 rounded-lg"><i className="lucide-trash-2 w-5 h-5"></i></div>
+                <div>
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Total Aset Musnah</p>
+                  <p className="text-lg font-bold text-slate-800">{totalAsetMusnah}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-100 lg:col-span-2 space-y-4">
+                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                  <i className="lucide-building-2 text-slate-500 w-4 h-4"></i> Distribusi Cabang & Valuasi Aset
+                </h3>
+
+                <div className="space-y-3">
+                  {branchStats.map((b, i) => {
+                    const percentage = valuasiAsetMakro > 0 ? (b.valuasi / valuasiAsetMakro) * 100 : 0;
+                    return (
+                      <div key={i} className="border-b border-slate-100 pb-2.5 last:border-0 last:pb-0">
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="font-bold text-slate-700 text-xs">{b.name}</span>
+                          <span className="text-[9px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-bold">{b.total} Aset</span>
+                        </div>
+                        <div className="flex justify-between text-[10px] text-slate-500 mb-1.5">
+                          <span>Valuasi: <b className="text-emerald-600 font-bold">{formatRupiah(b.valuasi)}</b></span>
+                          <span>Biaya Rawat: <b className="text-orange-600 font-bold">{formatRupiah(b.biaya)}</b></span>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-2">
+                          <div className="bg-blue-600 h-2 rounded-full" style={{ width: `${percentage}%` }}></div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                  <h3 className="text-sm font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <i className="lucide-map-pin text-slate-500 w-4 h-4"></i> Sebaran Posisi Aset
+                  </h3>
+                  <div className="space-y-1.5 max-h-[180px] overflow-y-auto">
+                    {posisiGroup.map((pos, idx) => (
+                      <div key={idx} className="flex justify-between items-center text-xs p-2 bg-slate-50 rounded-lg">
+                        <span className="font-semibold text-slate-600">{pos.name}</span>
+                        <span className="bg-blue-100 text-blue-700 font-bold px-1.5 py-0.5 rounded text-[10px]">{pos.count} unit</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      const MasterAsetView = () => {
+        const [searchTerm, setSearchTerm] = useState('');
+        const [filterPemilik, setFilterPemilik] = useState('');
+        const [filterKategori, setFilterKategori] = useState('');
+        const [filterPosisi, setFilterPosisi] = useState('');
+        
+        const [isModalOpen, setIsModalOpen] = useState(false);
+        const [editingAset, setEditingAset] = useState(null);
+        const [selectedImg, setSelectedImg] = useState(null);
+
+        const [newCategory, setNewCategory] = useState('');
+        const [isNewCatActive, setIsNewCatActive] = useState(false);
+
+        const [formData, setFormData] = useState({
+          Kode_Aset: '', Kategori_Aset: '', Nama_Aset: '', Merek: '', Tipe: '', Spesifikasi: '', Tanggal_Pengadaan: '', Nilai_Aset: '', Pemilik: '', Posisi: '', Penanggung_Jawab: '', Catatan: '', Foto_URL: ''
+        });
+
+        const filteredAssets = useMemo(() => {
+          return assets.filter(a => {
+            const matchSearch = (a.Nama_Aset || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+                                (a.Kode_Aset || '').toLowerCase().includes(searchTerm.toLowerCase());
+            const matchPemilik = filterPemilik ? a.Pemilik === filterPemilik : true;
+            const matchKategori = filterKategori ? a.Kategori_Aset === filterKategori : true;
+            const matchPosisi = filterPosisi ? a.Posisi === filterPosisi : true;
+            return matchSearch && matchPemilik && matchKategori && matchPosisi;
+          });
+        }, [assets, searchTerm, filterPemilik, filterKategori, filterPosisi]);
+
+        const uniquePositions = useMemo(() => {
+          return [...new Set(assets.map(a => a.Posisi).filter(Boolean))];
+        }, [assets]);
+
+        const openAddModal = () => {
+          setEditingAset(null);
+          setFormData({
+            Kode_Aset: '', Kategori_Aset: categories[0] || '', Nama_Aset: '', Merek: '', Tipe: '', Spesifikasi: '', Tanggal_Pengadaan: new Date().toISOString().split('T')[0], Nilai_Aset: '', Pemilik: branches[0], Posisi: '', Penanggung_Jawab: '', Catatan: '', Foto_URL: ''
+          });
+          setIsModalOpen(true);
+        };
+
+        const openEditModal = (aset) => {
+          setEditingAset(aset);
+          setFormData({ ...aset });
+          setIsModalOpen(true);
+        };
+
+        const handleSave = async (e) => {
+          e.preventDefault();
+          setLoading(true);
+          try {
+            const action = editingAset ? "updateAsset" : "saveAsset";
+            const response = await callBackendAPI(action, { assetData: formData, base64Image: formData.Foto_URL });
+            if (response.success) {
+              showToast(response.message);
+              loadAllData();
+              setIsModalOpen(false);
+            } else {
+              showToast(response.message, 'error');
+            }
+          } catch (err) {
+            showToast('Kesalahan API: ' + err.message, 'error');
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        const handleMusnahkan = async (id) => {
+          setLoading(true);
+          try {
+            const response = await callBackendAPI("musnahkanAsset", { idAset: id });
+            if (response.success) {
+              showToast(response.message, 'success');
+              loadAllData();
+            } else {
+              showToast(response.message, 'error');
+            }
+          } catch (err) {
+            showToast('Gagal memproses aksi: ' + err.message, 'error');
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        const handleImageUpload = (e) => {
+          const file = e.target.files[0];
+          if (file) {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              setFormData({ ...formData, Foto_URL: reader.result });
+              showToast('Foto terload ke memori.');
+            };
+            reader.readAsDataURL(file);
+          }
+        };
+
+        const handleAddCategory = () => {
+          if (newCategory && !categories.includes(newCategory)) {
+            setCategories([...categories, newCategory]);
+            setFormData({ ...formData, Kategori_Aset: newCategory });
+            setNewCategory('');
+            setIsNewCatActive(false);
+            showToast('Kategori kustom ditambahkan.');
+          }
+        };
+
+        const runExport = (format) => {
+          if (format === 'CETAK') {
+            window.print();
+          } else {
+            let csvContent = "data:text/csv;charset=utf-8,ID,Kode,Nama,Kategori,Nilai,Cabang,Status\n";
+            filteredAssets.forEach(a => {
+              csvContent += `"${a.ID_Aset}","${a.Kode_Aset}","${a.Nama_Aset}","${a.Kategori_Aset}",${a.Nilai_Aset},"${a.Pemilik}","${a.Status}"\n`;
+            });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `SI_MAYANG_EXPORT_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('Data CSV berhasil diunduh.');
+          }
+        };
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">Master Data Inventaris</h2>
+                <p className="text-xs text-slate-500 font-medium">Kelola seluruh data aset Yayasan Al-Kahfi.</p>
+              </div>
+              <div className="flex flex-wrap gap-2 no-print">
+                <button onClick={() => runExport('CSV')} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                  <i className="lucide-download w-4 h-4"></i> EXPORT CSV
+                </button>
+                <button onClick={() => runExport('CETAK')} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition flex items-center gap-1.5">
+                  <i className="lucide-printer w-4 h-4"></i> CETAK
+                </button>
+                {currentUser?.role === 'Admin' && (
+                  <button onClick={openAddModal} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-md flex items-center gap-1.5">
+                    <i className="lucide-plus w-4 h-4"></i> TAMBAH ASET
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white p-4 rounded-xl shadow-sm border border-slate-100 no-print">
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                  <i className="lucide-search w-4 h-4"></i>
+                </span>
+                <input type="text" placeholder="Cari Nama/Kode..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+
+              <div>
+                <select value={filterPemilik} onChange={e => setFilterPemilik(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-700 outline-none">
+                  <option value="">Semua Kantor Cabang</option>
+                  {branches.map(b => <option key={b} value={b}>{b}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <select value={filterKategori} onChange={e => setFilterKategori(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-700 outline-none">
+                  <option value="">Semua Kategori</option>
+                  {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <select value={filterPosisi} onChange={e => setFilterPosisi(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-700 outline-none">
+                  <option value="">Semua Posisi Aset</option>
+                  {uniquePositions.map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-bold">
+                      <th className="p-4">ID / Kode</th>
+                      <th className="p-4">Informasi Aset</th>
+                      <th className="p-4">Spesifikasi</th>
+                      <th className="p-4">Pemilik & Lokasi</th>
+                      <th className="p-4 text-right">Nilai Aset</th>
+                      <th className="p-4 text-center">Status</th>
+                      <th className="p-4 text-center no-print">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-xs divide-y divide-slate-100 text-slate-700">
+                    {filteredAssets.map((aset) => (
+                      <tr key={aset.ID_Aset} className={`hover:bg-slate-50/50 transition ${aset.Status === 'Musnah' ? 'bg-rose-50/20 text-slate-400' : ''}`}>
+                        <td className="p-4">
+                          <span className="font-extrabold text-slate-800">{aset.ID_Aset}</span>
+                          <div className="text-[10px] font-semibold text-slate-400">{aset.Kode_Aset}</div>
+                        </td>
+                        <td className="p-4">
+                          <div className="font-bold text-slate-800 text-sm">{aset.Nama_Aset}</div>
+                          <div className="text-[10px] text-slate-500">
+                            {aset.Kategori_Aset} • {aset.Merek} {aset.Tipe}
+                          </div>
+                        </td>
+                        <td className="p-4 max-w-xs truncate" title={aset.Spesifikasi}>{aset.Spesifikasi}</td>
+                        <td className="p-4">
+                          <div className="font-semibold text-slate-800">{aset.Pemilik}</div>
+                          <div className="text-[10px] text-slate-500">
+                            {aset.Posisi} • PJ: {aset.Penanggung_Jawab}
+                          </div>
+                        </td>
+                        <td className="p-4 text-right font-extrabold text-slate-950">
+                          {formatRupiah(aset.Nilai_Aset)}
+                        </td>
+                        <td className="p-4 text-center">
+                          <span className={`px-2 py-0.5 text-[9px] rounded-full font-bold uppercase ${aset.Status === 'Aktif' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
+                            {aset.Status || 'Aktif'}
+                          </span>
+                        </td>
+                        <td className="p-4 no-print">
+                          <div className="flex items-center justify-center gap-1">
+                            {aset.Foto_URL && (
+                              <button onClick={() => setSelectedImg(aset.Foto_URL)} title="Buka Gambar"
+                                className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                                <i className="lucide-image w-4 h-4"></i>
+                              </button>
+                            )}
+                            
+                            {currentUser?.role === 'Admin' && aset.Status !== 'Musnah' && (
+                              <>
+                                <button onClick={() => openEditModal(aset)} title="Edit"
+                                  className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition">
+                                  <i className="lucide-edit w-4 h-4"></i>
+                                </button>
+                                <button onClick={() => { if (confirm('Yakin ingin memusnahkan aset ini?')) handleMusnahkan(aset.ID_Aset); }} title="Musnahkan"
+                                  className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
+                                  <i className="lucide-trash-2 w-4 h-4"></i>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {selectedImg && (
+              <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[9999] flex items-center justify-center p-4" onClick={() => setSelectedImg(null)}>
+                <div className="bg-white p-2 rounded-xl max-w-md w-full relative" onClick={e => e.stopPropagation()}>
+                  <button onClick={() => setSelectedImg(null)} className="absolute -top-8 right-0 text-white font-bold text-xl">✕</button>
+                  <img src={selectedImg} alt="Foto Aset" className="w-full h-auto rounded-lg max-h-[60vh] object-contain" />
+                </div>
+              </div>
+            )}
+
+            {isModalOpen && (
+              <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-[999] flex items-center justify-center p-4 overflow-y-auto">
+                <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto flex flex-col my-6">
+                  <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50 sticky top-0 z-10">
+                    <h3 className="text-sm font-bold text-slate-800">
+                      {editingAset ? `Ubah Data Aset: ${editingAset.ID_Aset}` : 'Tambah Aset Inventaris Baru'}
+                    </h3>
+                    <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+                  </div>
+
+                  <form onSubmit={handleSave} className="p-5 space-y-4 flex-1">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">ID Aset (Otomatis)</label>
+                          <input type="text" disabled placeholder="Sistem Otomatis" className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-xs text-slate-500 font-bold" />
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Kode Aset</label>
+                          <input type="text" required value={formData.Kode_Aset} onChange={e => setFormData({ ...formData, Kode_Aset: e.target.value })}
+                            className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500" placeholder="Contoh: INV-CMH-003" />
+                        </div>
+
+                        <div>
+                          <div className="flex justify-between items-center mb-1">
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase">Kategori Aset</label>
+                            <button type="button" onClick={() => setIsNewCatActive(!isNewCatActive)} className="text-[9px] text-blue-600 font-bold hover:underline">+ Tambah Baru</button>
+                          </div>
+                          
+                          {isNewCatActive ? (
+                            <div className="flex gap-1">
+                              <input type="text" placeholder="Ketik kategori" value={newCategory} onChange={e => setNewCategory(e.target.value)}
+                                className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" />
+                              <button type="button" onClick={handleAddCategory} className="px-3 bg-emerald-600 text-white rounded text-xs font-bold">OK</button>
+                            </div>
+                          ) : (
+                            <select required value={formData.Kategori_Aset} onChange={e => setFormData({ ...formData, Kategori_Aset: e.target.value })}
+                              className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 outline-none">
+                              <option value="">Pilih Kategori</option>
+                              {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                            </select>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Nama Aset</label>
+                          <input type="text" required value={formData.Nama_Aset} onChange={e => setFormData({ ...formData, Nama_Aset: e.target.value })}
+                            className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500" placeholder="Komputer Staf" />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Merek</label>
+                            <input type="text" value={formData.Merek || ''} onChange={e => setFormData({ ...formData, Merek: e.target.value })}
+                              className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="Lenovo" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tipe</label>
+                            <input type="text" value={formData.Tipe || ''} onChange={e => setFormData({ ...formData, Tipe: e.target.value })}
+                              className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="ThinkCentre" />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Spesifikasi Detail</label>
+                          <input type="text" value={formData.Spesifikasi || ''} onChange={e => setFormData({ ...formData, Spesifikasi: e.target.value })}
+                            className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="Core i7, RAM 16GB, SSD 512GB" />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tanggal Pengadaan</label>
+                            <input type="date" required value={formData.Tanggal_Pengadaan ? formData.Tanggal_Pengadaan.substring(0,10) : ''} onChange={e => setFormData({ ...formData, Tanggal_Pengadaan: e.target.value })}
+                              className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Nilai Aset (Rp)</label>
+                            <input type="number" required value={formData.Nilai_Aset || ''} onChange={e => setFormData({ ...formData, Nilai_Aset: e.target.value })}
+                              className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="12500000" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Kantor Cabang Pemilik</label>
+                          <select required value={formData.Pemilik} onChange={e => setFormData({ ...formData, Pemilik: e.target.value })}
+                            className="w-full p-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 outline-none">
+                            {branches.map(b => <option key={b} value={b}>{b}</option>)}
+                          </select>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Posisi</label>
+                            <input type="text" required value={formData.Posisi || ''} onChange={e => setFormData({ ...formData, Posisi: e.target.value })}
+                              className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="Ruang Kasir" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">PJ Aset</label>
+                            <input type="text" required value={formData.Penanggung_Jawab || ''} onChange={e => setFormData({ ...formData, Penanggung_Jawab: e.target.value })}
+                              className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="Budi Santoso" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Lampirkan Foto Berkas / Gambar</label>
+                          <div className="border border-dashed border-slate-300 rounded-lg p-3 text-center cursor-pointer transition relative hover:bg-slate-50">
+                            <input type="file" accept="image/*" onChange={handleImageUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                            <i className="lucide-camera w-5 h-5 text-slate-400 mx-auto mb-1"></i>
+                            <span className="block text-[9px] text-slate-500">Ambil dari Berkas Lokal / Hidupkan Kamera</span>
+                            {formData.Foto_URL && <span className="block text-[9px] text-emerald-600 font-bold mt-1">✓ Foto Sukses Dimuat</span>}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Catatan Tambahan</label>
+                      <input type="text" value={formData.Catatan || ''} onChange={e => setFormData({ ...formData, Catatan: e.target.value })}
+                        className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="Catatan kondisi fisik saat serah terima..." />
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                      <button type="button" onClick={() => setIsModalOpen(false)} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition">Batal</button>
+                      <button type="submit" disabled={loading} className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-md">
+                        {loading ? 'Menyimpan...' : 'Simpan Data'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      const PemeliharaanView = () => {
+        const [filterBulan, setFilterBulan] = useState('');
+        const [filterPemilik, setFilterPemilik] = useState('');
+        const [isModalOpen, setIsModalOpen] = useState(false);
+
+        const [formData, setFormData] = useState({
+          Tanggal_Pemeliharaan: new Date().toISOString().split('T')[0],
+          Kode_Aset: '', Kategori_Aset: '', Nama_Aset: '', Merek: '', Tipe: '', Pemilik: '', Biaya: '', Keterangan: ''
+        });
+
+        const handleKodeChange = (e) => {
+          const kode = e.target.value;
+          setFormData(prev => ({ ...prev, Kode_Aset: kode }));
+
+          const matched = assets.find(a => a.Kode_Aset.toLowerCase() === kode.trim().toLowerCase());
+          if (matched) {
+            setFormData(prev => ({
+              ...prev,
+              Kategori_Aset: matched.Kategori_Aset,
+              Nama_Aset: matched.Nama_Aset,
+              Merek: matched.Merek,
+              Tipe: matched.Tipe,
+              Pemilik: matched.Pemilik
+            }));
+          } else {
+            setFormData(prev => ({
+              ...prev, Kategori_Aset: '', Nama_Aset: '', Merek: '', Tipe: '', Pemilik: ''
+            }));
+          }
+        };
+
+        const handleSave = async (e) => {
+          e.preventDefault();
+          setLoading(true);
+          try {
+            const response = await callBackendAPI("saveMaintenance", { maintData: formData });
+            if (response.success) {
+              showToast(response.message);
+              loadAllData();
+              setIsModalOpen(false);
+            } else {
+              showToast(response.message, 'error');
+            }
+          } catch (err) {
+            showToast('Kesalahan API: ' + err.message, 'error');
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        const filteredMaint = useMemo(() => {
+          return Array.isArray(maintenances) ? maintenances.filter(m => {
+            const matchPemilik = filterPemilik ? m.Pemilik === filterPemilik : true;
+            const matchBulan = filterBulan ? m.Tanggal_Pemeliharaan.startsWith(filterBulan) : true;
+            return matchPemilik && matchBulan;
+          }) : [];
+        }, [maintenances, filterPemilik, filterBulan]);
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">Riwayat Pemeliharaan</h2>
+                <p className="text-xs text-slate-500 font-medium">Monitoring perbaikan, perawatan rutin, dan servis inventaris.</p>
+              </div>
+              {currentUser?.role === 'Admin' && (
+                <button onClick={() => setIsModalOpen(true)} className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-lg transition shadow-md flex items-center gap-1.5">
+                  <i className="lucide-wrench w-4 h-4"></i> CATAT PEMELIHARAAN
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 bg-white p-4 rounded-xl shadow-sm border border-slate-100 no-print">
+              <div className="w-full sm:w-1/4">
+                <input type="month" value={filterBulan} onChange={e => setFilterBulan(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none bg-slate-50 text-slate-700" />
+              </div>
+              <div className="w-full sm:w-1/3">
+                <select value={filterPemilik} onChange={e => setFilterPemilik(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-slate-50 text-slate-700 outline-none">
+                  <option value="">Semua Cabang Pemilik</option>
+                  {branches.map(b => <option key={b} value={b}>{b}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-bold">
+                      <th className="p-4">No / Tanggal</th>
+                      <th className="p-4">Aset Terkait</th>
+                      <th className="p-4">Pemilik Cabang</th>
+                      <th className="p-4 text-right">Biaya Pemeliharaan</th>
+                      <th className="p-4">Keterangan Aktivitas</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-xs divide-y divide-slate-100 text-slate-700">
+                    {filteredMaint.map(m => (
+                      <tr key={m.ID_Pemeliharaan} className="hover:bg-slate-50/50 transition">
+                        <td className="p-4">
+                          <span className="font-extrabold text-slate-800">{m.ID_Pemeliharaan}</span>
+                          <div className="text-[10px] text-slate-400">{m.Tanggal_Pemeliharaan ? new Date(m.Tanggal_Pemeliharaan).toLocaleDateString('id-ID', { year: 'numeric', month: 'short', day: 'numeric' }) : '-'}</div>
+                        </td>
+                        <td className="p-4">
+                          <div className="font-bold text-slate-800">{m.Nama_Aset}</div>
+                          <div className="text-[10px] text-slate-500">Kode: {m.Kode_Aset} • Kategori: {m.Kategori_Aset}</div>
+                        </td>
+                        <td className="p-4 font-semibold">{m.Pemilik}</td>
+                        <td className="p-4 text-right font-extrabold text-rose-600">
+                          {formatRupiah(m.Biaya)}
+                        </td>
+                        <td className="p-4 text-slate-600" title={m.Keterangan}>{m.Keterangan}</td>
+                      </tr>
+                    ))}
+                    {filteredMaint.length === 0 && (
+                      <tr>
+                        <td colSpan="5" className="p-10 text-center text-slate-400 font-semibold">
+                          Belum ada catatan aktivitas pemeliharaan.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {isModalOpen && (
+              <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-[999] flex items-center justify-center p-4">
+                <div className="bg-white rounded-xl shadow-xl w-full max-w-lg">
+                  <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                    <h3 className="text-xs font-bold text-slate-800">Tambah Aktivitas Pemeliharaan</h3>
+                    <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+                  </div>
+
+                  <form onSubmit={handleSave} className="p-5 space-y-4">
+                    <div className="flex gap-4">
+                      <div className="flex-1">
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">ID Pemeliharaan</label>
+                        <input type="text" disabled placeholder="Otomatis" className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-xs" />
+                      </div>
+                      <div className="flex-1">
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Tanggal Tindakan</label>
+                        <input type="date" required value={formData.Tanggal_Pemeliharaan} onChange={e => setFormData({ ...formData, Tanggal_Pemeliharaan: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Kode Aset (Tempel Barcode / Ketik)</label>
+                      <input type="text" required value={formData.Kode_Aset} onChange={handleKodeChange}
+                        className="w-full p-2.5 border border-slate-200 rounded-lg text-xs outline-none font-bold text-blue-600" placeholder="Ketik kode aset..." />
+                    </div>
+
+                    {formData.Nama_Aset ? (
+                      <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-lg space-y-1 text-[10px] text-slate-700">
+                        <p className="text-[9px] text-emerald-800 font-bold uppercase tracking-wider">Aset Terdeteksi:</p>
+                        <div className="grid grid-cols-2 gap-1 font-medium">
+                          <div>Nama: <b className="text-slate-900 font-bold">{formData.Nama_Aset}</b></div>
+                          <div>Kategori: <b>{formData.Kategori_Aset}</b></div>
+                          <div>Merek/Tipe: <b>{formData.Merek} {formData.Tipe}</b></div>
+                          <div>Pemilik: <b>{formData.Pemilik}</b></div>
+                        </div>
+                      </div>
+                    ) : (
+                      formData.Kode_Aset.length > 3 && (
+                        <p className="text-[9px] text-rose-500 font-bold">⚠ Kode aset tidak terdaftar.</p>
+                      )
+                    )}
+
+                    <div className="flex gap-4">
+                      <div className="w-1/3">
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Total Biaya (Rp)</label>
+                        <input type="number" required value={formData.Biaya} onChange={e => setFormData({ ...formData, Biaya: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="150000" />
+                      </div>
+                      <div className="w-2/3">
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Keterangan / Kerusakan</label>
+                        <input type="text" required value={formData.Keterangan} onChange={e => setFormData({ ...formData, Keterangan: e.target.value })}
+                          className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none" placeholder="Deskripsikan rincian tindakan..." />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                      <button type="button" onClick={() => setIsModalOpen(false)} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition">Batal</button>
+                      <button type="submit" disabled={!formData.Nama_Aset} className="px-4 py-1.5 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-200 text-white text-xs font-bold rounded-lg transition">Simpan</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      const SettingsView = () => {
+        const [orgName, setOrgName] = useState(companySettings.name);
+        const [logoUrl, setLogoUrl] = useState(companySettings.logo);
+
+        const onSaveSettings = async () => {
+          setLoading(true);
+          try {
+            const response = await callBackendAPI("updateSettings", { settingsData: { name: orgName, logo: logoUrl } });
+            if (response.success) {
+              showToast(response.message);
+              loadAllData();
+            } else {
+              showToast(response.message, 'error');
+            }
+          } catch (err) {
+            showToast('Gagal memperbarui pengaturan: ' + err.message, 'error');
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        return (
+          <div className="max-w-xl bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-6">
+            <div>
+              <h2 className="text-base font-bold text-slate-800">Pengaturan Profil Aplikasi</h2>
+              <p className="text-xs text-slate-500">Sesuaikan informasi instansi di laporan dokumen cetak.</p>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Nama Yayasan / Perusahaan</label>
+                <input type="text" value={orgName} onChange={e => setOrgName(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-blue-500 font-bold" />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-2">Tautan URL Gambar Logo</label>
+                <div className="flex items-center gap-4">
+                  <div className="w-14 h-14 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center overflow-hidden">
+                    {logoUrl ? <img src={logoUrl} className="w-full h-full object-cover" /> : <i className="lucide-image text-slate-400 w-5 h-5"></i>}
+                  </div>
+                  <input type="text" value={logoUrl} onChange={e => setLogoUrl(e.target.value)} placeholder="https://tautan-gambar-logo..."
+                    className="flex-1 p-2 border border-slate-200 rounded-lg text-xs outline-none" />
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 text-right">
+              <button onClick={onSaveSettings} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition">
+                SIMPAN PERUBAHAN
+              </button>
+            </div>
+          </div>
+        );
+      };
+
+      if (!currentUser) {
+        return (
+          <>
+            <LoginView />
+            <Toast {...toast} onClose={() => setToast({ message: '', type: '' })} />
+          </>
+        );
+      }
+
+      return (
+        <div className="flex h-screen bg-slate-50 font-sans overflow-hidden">
+          <Toast {...toast} onClose={() => setToast({ message: '', type: '' })} />
+
+          <aside className={`fixed md:static inset-y-0 left-0 w-64 bg-slate-950 text-slate-300 transition-transform duration-300 ease-in-out z-[99] flex flex-col border-r border-slate-800 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'} no-print`}>
+            <div className="p-6 border-b border-slate-900">
+              <h1 className="text-base font-black text-white tracking-wider flex items-center gap-2">
+                <span className="p-1.5 bg-blue-600 rounded text-[10px] text-white font-extrabold leading-none">MA</span> SI MAYANG ASIK
+              </h1>
+              <p className="text-[9px] text-slate-500 mt-1.5 font-bold truncate uppercase tracking-wider">{companySettings.name}</p>
+            </div>
+
+            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+              {currentUser.role === 'Admin' && (
+                <button onClick={() => { setCurrentView('dashboard'); setSidebarOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition font-bold text-[11px] uppercase tracking-wider ${currentView === 'dashboard' ? 'bg-blue-600 text-white' : 'hover:bg-slate-900 text-slate-400 hover:text-white'}`}>
+                  <i className="lucide-layout-dashboard w-4 h-4"></i> Dashboard Analitik
+                </button>
+              )}
+
+              <button onClick={() => { setCurrentView('master_aset'); setSidebarOpen(false); }}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition font-bold text-[11px] uppercase tracking-wider ${currentView === 'master_aset' ? 'bg-blue-600 text-white' : 'hover:bg-slate-900 text-slate-400 hover:text-white'}`}>
+                <i className="lucide-box w-4 h-4"></i> Master Inventaris
+              </button>
+
+              {currentUser.role === 'Admin' && (
+                <>
+                  <button onClick={() => { setCurrentView('pemeliharaan'); setSidebarOpen(false); }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition font-bold text-[11px] uppercase tracking-wider ${currentView === 'pemeliharaan' ? 'bg-blue-600 text-white' : 'hover:bg-slate-900 text-slate-400 hover:text-white'}`}>
+                    <i className="lucide-wrench w-4 h-4"></i> Pemeliharaan Aset
+                  </button>
+
+                  <button onClick={() => { setCurrentView('settings'); setSidebarOpen(false); }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition font-bold text-[11px] uppercase tracking-wider ${currentView === 'settings' ? 'bg-blue-600 text-white' : 'hover:bg-slate-900 text-slate-400 hover:text-white'}`}>
+                    <i className="lucide-settings w-4 h-4"></i> Pengaturan
+                  </button>
+                </>
+              )}
+            </nav>
+
+            <div className="p-4 border-t border-slate-900 bg-slate-950/40">
+              <div className="flex items-center gap-2.5 px-2 mb-3">
+                <div className="w-8 h-8 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center font-bold text-xs uppercase">
+                  {currentUser.name.charAt(0)}
+                </div>
+                <div className="truncate">
+                  <p className="text-xs font-bold text-white leading-tight">{currentUser.name}</p>
+                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{currentUser.role}</p>
+                </div>
+              </div>
+              <button onClick={() => { setCurrentUser(null); setCurrentView('login'); }}
+                className="w-full flex items-center justify-center gap-1 py-1.5 bg-slate-900 hover:bg-rose-950/40 text-slate-300 hover:text-rose-400 rounded-lg text-[10px] font-bold transition">
+                <i className="lucide-log-out w-3.5 h-3.5"></i> KELUAR SESI
+              </button>
+            </div>
+          </aside>
+
+          <div className="flex-1 flex flex-col h-screen overflow-hidden">
+            <header className="bg-white border-b border-slate-200 h-14 flex items-center justify-between px-4 shrink-0 no-print">
+              <div className="flex items-center gap-3">
+                <button onClick={() => setSidebarOpen(true)} className="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-lg">
+                  <i className="lucide-menu w-5 h-5"></i>
+                </button>
+                <h1 className="font-bold text-slate-800 capitalize text-sm sm:text-base">
+                  {currentView.replace('_', ' ')}
+                </h1>
+              </div>
+              
+              {loading && (
+                <div className="flex items-center gap-2 text-xs text-blue-600 font-bold">
+                  <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                  <span className="hidden sm:inline">Sinkronisasi Basis Data...</span>
+                </div>
+              )}
+            </header>
+
+            <div className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50/50">
+              <div className="max-w-5xl mx-auto">
+                {currentView === 'dashboard' && <DashboardView />}
+                {currentView === 'master_aset' && <MasterAsetView />}
+                {currentView === 'pemeliharaan' && <PemeliharaanView />}
+                {currentView === 'settings' && <SettingsView />}
+              </div>
+            </div>
+          </div>
+
+          {sidebarOpen && <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-slate-950/40 z-[98] md:hidden"></div>}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
